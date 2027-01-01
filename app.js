@@ -18,38 +18,41 @@ const put = (m, d, o) => { store[key(m, d)] = { ...get(m, d), ...o }; try { loca
 
 /* ---------- التاريخ ---------- */
 const now = new Date(), inYear = now.getFullYear() === YEAR;
-const M = inYear && window.MESSAGES[now.getMonth() + 1] ? now.getMonth() + 1 : 1; // الشهر المعروض
-const pick = review && +new URLSearchParams(location.search).get("day"); // معاينة أي يوم: ?day=4
-const TODAY = pick ? pick : inYear && now.getMonth() + 1 === M ? now.getDate() : now < new Date(YEAR, 0, 1) ? 1 : new Date(YEAR, M, 0).getDate();
-const date = d => new Date(YEAR, M - 1, d);
-const long = d => `${DAYS[date(d).getDay()]} ${d} ${MONTHS[M - 1]}`;
-const entry = d => {
-  const e = window.MESSAGES[M].days[d - 1];
+const ask = new URLSearchParams(review ? location.search : ""); // معاينة أي يوم: ?month=2&day=4
+const before = now < new Date(YEAR, 0, 1), real = before ? 1 : inYear ? now.getMonth() + 1 : 12;
+// شهر اليوم: الشهر الحالي، أو آخر شهر وصلت رسائله
+const C = +ask.get("month") || Math.max(...Object.keys(window.MESSAGES).map(Number).filter(m => m <= real));
+const TODAY = +ask.get("day") || (before || (ask.has("month") && C !== real) ? 1 : inYear && C === real ? now.getDate() : new Date(YEAR, C, 0).getDate());
+let M = C; // الشهر المعروض
+const date = (d, m = M) => new Date(YEAR, m - 1, d);
+const long = (d, m = M) => `${DAYS[date(d, m).getDay()]} ${d} ${MONTHS[m - 1]}`;
+const entry = (d, m = M) => {
+  const e = window.MESSAGES[m].days[d - 1];
   if (typeof e === "string") return { t: e, by: "", k: "" };
   if (Array.isArray(e)) return { t: e[0], by: e[1], k: "verse" };
   return { t: `﴿${e.aya}﴾`, by: e.sura, k: "aya" };
 };
-const arrived = d => review || new Date() >= date(d);
-const friday = d => date(d).getDay() === 5;
-let hijri = ""; try { hijri = new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura-nu-latn", { day: "numeric", month: "long", year: "numeric" }).format(date(TODAY)); } catch {}
+const arrived = (d, m = M) => review || new Date() >= date(d, m);
+const friday = (d, m = M) => date(d, m).getDay() === 5;
+let hijri = ""; try { hijri = new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura-nu-latn", { day: "numeric", month: "long", year: "numeric" }).format(date(TODAY, C)); } catch {}
 
 let toastT; const toast = t => { const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("on"), 2800); };
 
 /* ---------- ظرف اليوم ---------- */
-$("#today").textContent = long(TODAY); $("#hijri").textContent = hijri;
+$("#today").textContent = long(TODAY, C); $("#hijri").textContent = hijri;
 const env = $("#envelope");
 function paintHero() {
-  const o = !!get(M, TODAY).o;
+  const o = !!get(C, TODAY).o;
   env.classList.toggle("open", o); env.classList.toggle("sealed", !o);
-  const e = entry(TODAY); $("#peek").textContent = o ? e.t : ""; $("#peek").className = e.k;
+  const e = entry(TODAY, C); $("#peek").textContent = o ? e.t : ""; $("#peek").className = e.k;
   env.setAttribute("aria-label", o ? "قراءة رسالة اليوم مرة أخرى" : "فتح رسالة اليوم");
   $("#hint").textContent = o ? "لمسة على الورقة تعيد فتح الرسالة" : "لمسة على الختم تفتحها";
 }
 env.onclick = () => {
-  if (get(M, TODAY).o) return read(TODAY);
-  put(M, TODAY, { o: 1 }); navigator.vibrate && navigator.vibrate(20);
+  if (get(C, TODAY).o) return read(TODAY, C);
+  put(C, TODAY, { o: 1 }); navigator.vibrate && navigator.vibrate(20);
   paintHero(); paintDays();
-  setTimeout(() => read(TODAY), matchMedia("(prefers-reduced-motion:reduce)").matches ? 100 : 2300);
+  setTimeout(() => read(TODAY, C), matchMedia("(prefers-reduced-motion:reduce)").matches ? 100 : 2300);
 };
 
 /* ---------- أظرف الشهر ---------- */
@@ -63,53 +66,60 @@ function paintDays() {
   const box = $("#days"), n = window.MESSAGES[M].days.length; box.innerHTML = "";
   for (let d = 1; d <= n; d++) {
     const b = document.createElement("button"), ok = arrived(d), s = get(M, d);
-    b.className = "day" + (ok ? "" : " future") + (d === TODAY ? " now" : "");
+    b.className = "day" + (ok ? "" : " future") + (M === C && d === TODAY ? " now" : "");
     if (d === 1) b.style.gridColumnStart = date(1).getDay() + 1;
     b.innerHTML = mini(d) + `<b>${d}</b>`;
     b.setAttribute("aria-label", `${long(d)}، ${!ok ? "لم تصل بعد" : s.o ? "مفتوحة" : "رسالة مغلقة"}`);
     b.onclick = () => {
       if (!ok) return toast(`هذه الرسالة تصل ${long(d)}`);
-      if (!s.o) { put(M, d, { o: 1 }); paintDays(); if (d === TODAY) paintHero(); }
+      if (!s.o) { put(M, d, { o: 1 }); paintDays(); if (M === C && d === TODAY) paintHero(); }
       read(d);
     };
     box.append(b);
   }
   let o = 0; for (let d = 1; d <= n; d++) if (get(M, d).o) o++;
   $("#count").textContent = `${o} من ${n} فُتحت`;
+  $("#monthName").textContent = `${MONTHS[M - 1]}: ${window.MESSAGES[M].theme}`;
+  document.querySelectorAll("#months button").forEach((b, i) => {
+    b.classList.toggle("on", i + 1 === M);
+    i + 1 === M ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current");
+  });
 }
-$("#monthName").textContent = `${MONTHS[M - 1]}: ${window.MESSAGES[M].theme}`;
 
 $("#months").append(...MONTHS.map((m, i) => {
   const b = document.createElement("button"); b.textContent = m; b.style.setProperty("--m", MCOL[i]);
-  if (i + 1 === M) { b.className = "on"; b.setAttribute("aria-current", "true"); }
-  else if (!window.MESSAGES[i + 1]) { const s = document.createElement("small"); s.textContent = "قريبًا"; b.append(" ", s); }
-  b.onclick = () => i + 1 === M ? $("#month").scrollIntoView({ behavior: "smooth" }) : toast(window.MESSAGES[i + 1] ? `رسائل ${m} تصل مع أول يوم فيه` : `رسائل ${m} قريبًا`);
+  if (!window.MESSAGES[i + 1]) { const s = document.createElement("small"); s.textContent = "قريبًا"; b.append(" ", s); }
+  b.onclick = () => {
+    if (!window.MESSAGES[i + 1]) return toast(`رسائل ${m} قريبًا`);
+    if (!arrived(1, i + 1)) return toast(`رسائل ${m} تصل مع أول يوم فيه`);
+    M = i + 1; paintDays(); $("#month").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
+  };
   return b;
 }));
 
 /* ---------- قراءة الرسالة ---------- */
-let cur = TODAY; const reader = $("#reader");
+let cur = TODAY, curM = C; const reader = $("#reader");
 $("#moods").innerHTML = Object.entries(MOODS).map(([k, [n, c]]) => `<button type="button" data-m="${k}" style="--c:${c}"><i></i>${n}</button>`).join("");
-const paintMood = () => document.querySelectorAll("#moods button").forEach(b => b.setAttribute("aria-pressed", get(M, cur).m === b.dataset.m));
-function read(d) {
+const paintMood = () => document.querySelectorAll("#moods button").forEach(b => b.setAttribute("aria-pressed", get(curM, cur).m === b.dataset.m));
+function read(d, m = M) {
   if (reader.open) return;
-  cur = d; const s = get(M, d);
-  $("#rDate").textContent = long(d); const e = entry(d); $("#rText").textContent = e.t; $("#rText").className = e.k; $("#rBy").textContent = e.by;
-  $("#stampDay").textContent = d; $("#stampUse").setAttribute("href", friday(d) ? "#boug" : "#jasmine");
+  cur = d; curM = m; const s = get(m, d);
+  $("#rDate").textContent = long(d, m); const e = entry(d, m); $("#rText").textContent = e.t; $("#rText").className = e.k; $("#rBy").textContent = e.by;
+  $("#stampDay").textContent = d; $("#stampMonth").textContent = `${MONTHS[m - 1]} ${YEAR}`; $("#stampUse").setAttribute("href", friday(d, m) ? "#boug" : "#jasmine");
   $("#note").value = s.n || ""; $("#saved").textContent = "يُحفظ على هذا الجهاز فقط"; paintMood();
   reader.showModal(); reader.scrollTop = 0; $("#close").focus({ preventScroll: true });
 }
 $("#close").onclick = () => reader.close();
 reader.onclick = e => { if (e.target === reader) reader.close(); };
 reader.onclose = () => paintDays();
-$("#note").oninput = e => { put(M, cur, { n: e.target.value }); $("#saved").textContent = "حُفظ على هذا الجهاز"; };
-$("#moods").onclick = e => { const b = e.target.closest("button"); if (!b) return; put(M, cur, { m: get(M, cur).m === b.dataset.m ? "" : b.dataset.m }); paintMood(); };
+$("#note").oninput = e => { put(curM, cur, { n: e.target.value }); $("#saved").textContent = "حُفظ على هذا الجهاز"; };
+$("#moods").onclick = e => { const b = e.target.closest("button"); if (!b) return; put(curM, cur, { m: get(curM, cur).m === b.dataset.m ? "" : b.dataset.m }); paintMood(); };
 
 /* ---------- بطاقة المشاركة ---------- */
 const image = src => new Promise((r, j) => { const i = new Image(); i.onload = () => r(i); i.onerror = j; i.src = src; });
 const flower = id => { const s = document.getElementById(id); return image("data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="-50 -50 100 100">${s.innerHTML}</svg>`)); };
-async function card(d) {
-  const e = entry(d), size = { aya: 74, verse: 60 }[e.k] || 78, font = `400 ${size}px ` + (e.k === "aya" ? '"Amiri"' : '"Aref Ruqaa"');
+async function card(d, m = M) {
+  const e = entry(d, m), size = { aya: 74, verse: 60 }[e.k] || 78, font = `400 ${size}px ` + (e.k === "aya" ? '"Amiri"' : '"Aref Ruqaa"');
   await Promise.all([document.fonts.load(font, e.t), document.fonts.load('700 58px "Aref Ruqaa"', "عالم دريمي"), document.fonts.load('600 40px "Markazi Text"', "رسالة 2027")]).catch(() => {});
   const c = document.createElement("canvas"); c.width = 1080; c.height = 1920; const g = c.getContext("2d");
   const [logo, jas, bou] = await Promise.all([image(window.LOGO), flower("jasmine"), flower("boug")]);
@@ -120,9 +130,9 @@ async function card(d) {
   g.fillStyle = "#B8A6C9"; g.beginPath(); g.moveTo(90, 1130); g.lineTo(540, 1470); g.lineTo(990, 1130); g.lineTo(990, 1690); g.lineTo(90, 1690); g.fill();
   g.fillStyle = "#CDBFDA"; g.beginPath(); g.moveTo(90, 1690); g.lineTo(540, 1360); g.lineTo(990, 1690); g.fill();
   g.drawImage(logo, 400, 1385, 280, 280);
-  const f = friday(d) ? bou : jas, h = friday(d) ? jas : bou;
+  const f = friday(d, m) ? bou : jas, h = friday(d, m) ? jas : bou;
   g.drawImage(f, 60, 210, 210, 210); g.drawImage(h, 215, 190, 130, 130); g.drawImage(f, 840, 1040, 170, 170);
-  g.direction = "rtl"; g.textAlign = "center"; g.fillStyle = "#5E5A4C"; g.font = '600 46px "Markazi Text"'; g.fillText(`${long(d)} ${YEAR}`, 540, 490);
+  g.direction = "rtl"; g.textAlign = "center"; g.fillStyle = "#5E5A4C"; g.font = '600 46px "Markazi Text"'; g.fillText(`${long(d, m)} ${YEAR}`, 540, 490);
   g.fillStyle = "#38402F"; g.font = font;
   const lines = [];
   for (const part of e.t.split("\n")) {
@@ -140,7 +150,7 @@ window.dreamyCard = card;
 $("#share").onclick = async () => {
   const b = $("#share"); if (b.disabled) return; b.disabled = true;
   try {
-    const file = new File([await card(cur)], `dreamy-${YEAR}-${M}-${cur}.png`, { type: "image/png" });
+    const file = new File([await card(cur, curM)], `dreamy-${YEAR}-${curM}-${cur}.png`, { type: "image/png" });
     if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
     else { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); $("#saved").textContent = ""; toast("نزلت البطاقة على جهازك"); }
   } catch (e) { if (e.name !== "AbortError") toast("لم تكتمل المشاركة"); }
@@ -158,7 +168,7 @@ function welcome(on) {
   wel.classList.toggle("gone", !on); document.body.classList.toggle("locked", on); rest.forEach(e => e.inert = on);
   if (on) { wel.scrollTop = 0; } else { scrollTo(0, 0); env.focus({ preventScroll: true }); }
 }
-$("#enter").onclick = () => { store.w = 1; put(M, TODAY, {}); welcome(false); };
+$("#enter").onclick = () => { store.w = 1; put(C, TODAY, {}); welcome(false); };
 $("#again").onclick = () => welcome(true);
 paintHero(); paintDays();
 if (review || !store.w) welcome(true); else { wel.style.transition = "none"; wel.classList.add("gone"); requestAnimationFrame(() => wel.style.transition = ""); }

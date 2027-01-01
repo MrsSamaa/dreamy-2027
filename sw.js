@@ -1,5 +1,5 @@
 // يشتغل بدون نت بعد أول فتحة، ويجيب التعديلات الجديدة لما يكون فيه نت.
-const CACHE = "dreamy-2027-v1";
+const CACHE = "dreamy-2027-v2";
 const FILES = ["./", "index.html", "style.css", "messages.js", "logo.js", "app.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 const FONT_CSS = "https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Aref+Ruqaa:wght@400;700&family=Markazi+Text:wght@500;600&display=swap";
 
