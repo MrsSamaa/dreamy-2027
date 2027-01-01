@@ -13,7 +13,7 @@ $("#logo").src = window.LOGO;
 
 let store = {}; try { store = JSON.parse(localStorage.getItem("dreamy-2027")) || {}; } catch {}
 const key = (m, d) => m + "-" + d, get = (m, d) => store[key(m, d)] || {};
-const put = (m, d, o) => { store[key(m, d)] = { ...get(m, d), ...o }; try { localStorage.setItem("dreamy-2027", JSON.stringify(store)); } catch {} };
+const put = (m, d, o) => { store[key(m, d)] = { ...get(m, d), ...o }; try { localStorage.setItem("dreamy-2027", JSON.stringify(store)); return true; } catch { return false; } };
 
 /* ---------- التاريخ ---------- */
 const now = new Date(), inYear = now.getFullYear() === YEAR;
@@ -48,7 +48,7 @@ dress(document.documentElement, T); $("#themeColor").content = theme(T).sky;
 document.querySelectorAll(".branch [data-f]").forEach(u => u.setAttribute("href", "#" + window.THEMES[T][u.dataset.f]));
 $("#topUse").setAttribute("href", "#" + window.THEMES[T].top); $(".crescent").classList.add(window.THEMES[T].top);
 
-let toastT; const toast = t => { const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("on"), 2800); };
+let toastT; const toast = t => { const e = $("#toast"); (reader.open ? reader : document.body).append(e); e.textContent = t; e.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("on"), 2800); };
 
 /* ---------- ظرف اليوم ---------- */
 $("#today").textContent = long(TODAY, C); $("#hijri").textContent = hijri;
@@ -117,13 +117,13 @@ function read(d, m = M) {
   cur = d; curM = m; const s = get(m, d);
   $("#rDate").textContent = long(d, m); const e = entry(d, m); $("#rText").textContent = e.t; $("#rText").className = e.k; $("#rBy").textContent = e.by;
   $("#stampDay").textContent = d; $("#stampMonth").textContent = `${MONTHS[m - 1]} ${YEAR}`; $("#stampUse").setAttribute("href", "#" + bloom(d, m)); dress(reader, m);
-  $("#note").value = s.n || ""; $("#saved").textContent = "يُحفظ على هذا الجهاز فقط"; paintMood();
+  $("#note").value = s.n || ""; $("#saved").textContent = "يُحفظ على هذا الجهاز فقط"; paintMood(); paintKeep();
   reader.showModal(); reader.scrollTop = 0; $("#close").focus({ preventScroll: true });
 }
 $("#close").onclick = () => reader.close();
 reader.onclick = e => { if (e.target === reader) reader.close(); };
 reader.onclose = () => paintDays();
-$("#note").oninput = e => { put(curM, cur, { n: e.target.value }); $("#saved").textContent = "حُفظ على هذا الجهاز"; };
+$("#note").oninput = e => { $("#saved").textContent = put(curM, cur, { n: e.target.value }) ? "حُفظ على هذا الجهاز" : "تعذّر الحفظ هنا، والصورة تحفظ الملاحظة"; paintKeep(); };
 $("#moods").onclick = e => { const b = e.target.closest("button"); if (!b) return; put(curM, cur, { m: get(curM, cur).m === b.dataset.m ? "" : b.dataset.m }); paintMood(); };
 
 /* ---------- بطاقة المشاركة ---------- */
@@ -163,8 +163,59 @@ $("#share").onclick = async () => {
   try {
     const file = new File([await card(cur, curM)], `dreamy-${YEAR}-${curM}-${cur}.png`, { type: "image/png" });
     if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
-    else { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); $("#saved").textContent = ""; toast("نزلت البطاقة على جهازك"); }
+    else { download(file); toast("نزلت البطاقة على جهازك"); }
   } catch (e) { if (e.name !== "AbortError") toast("لم تكتمل المشاركة"); }
+  b.disabled = false;
+};
+
+/* ---------- الملاحظة كصورة ---------- */
+function wrap(g, text, max) {
+  const out = [];
+  for (const part of text.split("\n")) {
+    let line = "";
+    for (let w of part.split(" ")) {
+      if (line && g.measureText(line + " " + w).width > max) { out.push(line); line = ""; }
+      while (g.measureText(w).width > max) { let n = w.length - 1; while (n > 1 && g.measureText(w.slice(0, n)).width > max) n--; out.push(w.slice(0, n)); w = w.slice(n); }
+      line = line ? line + " " + w : w;
+    }
+    out.push(line);
+  }
+  return out;
+}
+async function noteCard(d, m) {
+  const e = entry(d, m), s = get(m, d), th = theme(m), note = (s.n || "").trim().replace(/\n{3,}/g, "\n\n"), mood = MOODS[s.m];
+  const F = { msg: `400 ${e.k === "aya" ? 60 : 62}px ` + (e.k === "aya" ? '"Amiri"' : '"Aref Ruqaa"'), head: '700 54px "Aref Ruqaa"', note: '500 54px "Markazi Text"', small: '600 44px "Markazi Text"' };
+  await Promise.all([document.fonts.load(F.msg, e.t), document.fonts.load(F.head, "عالم"), document.fonts.load(F.note, "رسالة 2027"), document.fonts.load(F.small, "رسالة 2027")]).catch(() => {});
+  const [logo, f, h] = await Promise.all([image(window.LOGO), flower(bloom(d, m)), flower(th[friday(d, m) ? "day" : "fri"])]);
+  const c = document.createElement("canvas"), g = c.getContext("2d");
+  g.font = F.msg; const a = wrap(g, e.t, 740); g.font = F.note; const b = wrap(g, note, 740);
+  const aGap = 112, bGap = 74, y1 = 440, y2 = y1 + a.length * aGap + (e.by ? 70 : 0), y3 = y2 + 180, end = y3 + b.length * bGap + (mood ? 110 : 10);
+  const paper = Math.max(end + 50, 1180); c.width = 1080; c.height = paper + 300;
+  g.fillStyle = th.sky; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = "#FFFCF5"; g.fillRect(90, 150, 900, paper - 150); g.fillStyle = th.env; g.fillRect(90, 150, 900, 18);
+  g.drawImage(f, 30, 60, 220, 220); g.drawImage(h, 195, 70, 130, 130); g.drawImage(f, 890, paper - 90, 150, 150);
+  g.direction = "rtl"; g.textAlign = "center"; g.fillStyle = "#5E5A4C"; g.font = F.small; g.fillText(`${long(d, m)} ${YEAR}`, 540, 310);
+  g.fillStyle = "#38402F"; g.font = F.msg; a.forEach((l, i) => g.fillText(l, 540, y1 + i * aGap));
+  if (e.by) { g.fillStyle = "#5E5A4C"; g.font = F.small; g.fillText(e.by, 540, y1 + a.length * aGap - 10); }
+  g.strokeStyle = th.env; g.lineWidth = 4; g.setLineDash([14, 12]); g.beginPath(); g.moveTo(170, y2); g.lineTo(910, y2); g.stroke();
+  g.textAlign = "right"; g.fillStyle = "#38402F"; g.font = F.head; g.fillText("ما الذي بقي معي؟", 910, y2 + 104);
+  g.font = F.note; b.forEach((l, i) => g.fillText(l, 910, y3 + 20 + i * bGap));
+  if (mood) { g.fillStyle = mood[1]; g.beginPath(); g.arc(884, end - 24, 26, 0, 7); g.fill(); g.fillStyle = "#5E5A4C"; g.font = F.small; g.fillText(mood[0], 840, end - 10); }
+  g.drawImage(logo, 450, paper + 30, 180, 180); g.textAlign = "center"; g.fillStyle = "#38402F"; g.font = '700 44px "Aref Ruqaa"'; g.fillText("عالم دريمي", 540, paper + 262);
+  return new Promise(r => c.toBlob(r, "image/png"));
+}
+window.dreamyNote = noteCard;
+// الآيفون يحفظ الصور من قائمة المشاركة، وغيره ينزّلها مباشرة
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const download = file => { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+const paintKeep = () => { const nt = $("#note"), left = nt.maxLength - nt.value.length; $("#left").textContent = left > 0 ? `باقي ${left} حرف` : "اكتملت المساحة"; $("#left").classList.toggle("full", left <= 0); const on = !!$("#note").value.trim(); $("#keep").hidden = !on; $("#keepHint").hidden = !on || !ios; };
+$("#keep").onclick = async () => {
+  const b = $("#keep"); if (b.disabled) return; b.disabled = true;
+  try {
+    const file = new File([await noteCard(cur, curM)], `dreamy-note-${YEAR}-${curM}-${cur}.png`, { type: "image/png" });
+    if (ios && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
+    else { download(file); toast("نزلت الصورة على جهازك"); }
+  } catch (e) { if (e.name !== "AbortError") toast("لم تُحفظ الصورة"); }
   b.disabled = false;
 };
 

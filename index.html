@@ -137,8 +137,10 @@
     <button id="share">مشاركة الرسالة</button>
     <hr>
     <label for="note">ما الذي بقي معك؟</label>
-    <textarea id="note" rows="3" maxlength="400"></textarea>
-    <p class="small" id="saved">يُحفظ على هذا الجهاز فقط</p>
+    <textarea id="note" rows="3" maxlength="100"></textarea>
+    <div class="nfoot"><p class="small" id="saved">يُحفظ على هذا الجهاز فقط</p><p class="small" id="left"></p></div>
+    <button id="keep" hidden>حفظ الملاحظة كصورة</button>
+    <p class="small" id="keepHint" hidden>ثم اختيار «حفظ الصورة» من القائمة</p>
     <fieldset><legend>لون هذا اليوم</legend><div id="moods"></div></fieldset>
   </article>
 </dialog>
