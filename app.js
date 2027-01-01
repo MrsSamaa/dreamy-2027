@@ -2,7 +2,6 @@
 "use strict";
 const $ = s => document.querySelector(s), YEAR = 2027;
 const MONTHS = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
-const MCOL = ["#C7D6E4","#C7D6E4","#B8A6C9","#A7B89A","#D98A87","#D98A87","#D4B06A","#D4B06A","#E8D7C1","#A7B89A","#A7B89A","#B8A6C9"];
 const DAYS = ["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
 const MOODS = { warm:["دفء","#D98A87"], hope:["أمل","#D4B06A"], grow:["نمو","#7A8B6A"], nature:["طبيعة","#A7B89A"], calm:["هدوء","#C7D6E4"], balance:["توازن","#B8A6C9"] };
 
@@ -36,6 +35,19 @@ const arrived = (d, m = M) => review || new Date() >= date(d, m);
 const friday = (d, m = M) => date(d, m).getDay() === 5;
 let hijri = ""; try { hijri = new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura-nu-latn", { day: "numeric", month: "long", year: "numeric" }).format(date(TODAY, C)); } catch {}
 
+/* ---------- ثيم الشهر ---------- */
+const mix = (a, b, k) => "#" + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * (1 - k) + parseInt(b.substr(i, 2), 16) * k).toString(16).padStart(2, "0")).join("");
+const theme = m => { const t = window.THEMES[m]; return { ...t, dark: mix(t.env, "#38402F", .2), light: mix(t.env, "#FFFFFF", .32), flap: mix(t.env, "#FFFFFF", .16), sealDark: mix(t.seal, "#5A3F10", .3) }; };
+const bloom = (d, m = M) => window.THEMES[m][friday(d, m) ? "fri" : "day"];
+function dress(el, m) {
+  const t = theme(m);
+  Object.entries({ sky: t.sky, env: t.env, "env-d": t.dark, "env-l": t.light, "env-f": t.flap, seal: t.seal, "seal-d": t.sealDark, "seal-i": t.seal === "#F9F3E7" ? "#B96A6B" : "#F9F3E7" }).forEach(([k, v]) => el.style.setProperty("--" + k, v));
+}
+const T = +ask.get("theme") || C; // ?theme=7 لمعاينة ثيم شهر
+dress(document.documentElement, T); $("#themeColor").content = theme(T).sky;
+document.querySelectorAll(".branch [data-f]").forEach(u => u.setAttribute("href", "#" + window.THEMES[T][u.dataset.f]));
+$("#topUse").setAttribute("href", "#" + window.THEMES[T].top); $(".crescent").classList.add(window.THEMES[T].top);
+
 let toastT; const toast = t => { const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("on"), 2800); };
 
 /* ---------- ظرف اليوم ---------- */
@@ -57,10 +69,10 @@ env.onclick = () => {
 
 /* ---------- أظرف الشهر ---------- */
 function mini(d) {
-  const s = get(M, d), c = s.m ? MOODS[s.m][1] : "#B8A6C9";
+  const s = get(M, d), t = theme(M), c = s.m ? MOODS[s.m][1] : t.env;
   if (!arrived(d)) return `<svg viewBox="0 0 60 56" aria-hidden="true"><path d="M3 17h54v36H3zM3 17l27 21 27-21" fill="#F1E6D5" stroke="#CDB99C" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
-  if (s.o) return `<svg viewBox="0 0 60 56" aria-hidden="true"><path d="M3 18 30 0 57 18z" fill="${c}"/><path d="M3 18 30 0 57 18z" fill="#38402F" opacity=".22"/><path d="M8 7h44v34H8z" fill="#FFFCF5" stroke="#E8D7C1"/><use href="#${friday(d) ? "boug" : "jasmine"}" x="20" y="9" width="20" height="20"/><path d="M3 17 30 38 57 17V53H3Z" fill="${c}"/><path d="M3 53 30 33 57 53Z" fill="#fff" opacity=".3"/></svg>`;
-  return `<svg viewBox="0 0 60 56" aria-hidden="true"><path d="M3 17h54v36H3z" fill="#B8A6C9"/><path d="M3 53 30 33 57 53Z" fill="#CDBFDA"/><path d="M3 17h54L30 39z" fill="#A391B7"/><circle cx="30" cy="37" r="7.5" fill="#D4B06A" stroke="#A98545" stroke-width="1.5"/></svg>`;
+  if (s.o) return `<svg viewBox="0 0 60 56" aria-hidden="true"><path d="M3 18 30 0 57 18z" fill="${c}"/><path d="M3 18 30 0 57 18z" fill="#38402F" opacity=".22"/><path d="M8 7h44v34H8z" fill="#FFFCF5" stroke="#E8D7C1"/><use href="#${bloom(d)}" x="20" y="9" width="20" height="20"/><path d="M3 17 30 38 57 17V53H3Z" fill="${c}"/><path d="M3 53 30 33 57 53Z" fill="#fff" opacity=".3"/></svg>`;
+  return `<svg viewBox="0 0 60 56" aria-hidden="true"><path d="M3 17h54v36H3z" fill="${t.env}"/><path d="M3 53 30 33 57 53Z" fill="${t.light}"/><path d="M3 17h54L30 39z" fill="${t.dark}"/><circle cx="30" cy="37" r="7.5" fill="${t.seal}" stroke="${t.sealDark}" stroke-width="1.5"/></svg>`;
 }
 function paintDays() {
   const box = $("#days"), n = window.MESSAGES[M].days.length; box.innerHTML = "";
@@ -87,11 +99,10 @@ function paintDays() {
 }
 
 $("#months").append(...MONTHS.map((m, i) => {
-  const b = document.createElement("button"); b.textContent = m; b.style.setProperty("--m", MCOL[i]);
-  if (!window.MESSAGES[i + 1]) { const s = document.createElement("small"); s.textContent = "قريبًا"; b.append(" ", s); }
+  const b = document.createElement("button"); b.textContent = m; b.style.setProperty("--m", window.THEMES[i + 1].env); b.style.setProperty("--ms", window.THEMES[i + 1].sky);
+  if (!window.MESSAGES[i + 1] || new Date() < date(1, i + 1)) { const s = document.createElement("small"); s.textContent = "قريبًا"; b.append(" ", s); }
   b.onclick = () => {
-    if (!window.MESSAGES[i + 1]) return toast(`رسائل ${m} قريبًا`);
-    if (!arrived(1, i + 1)) return toast(`رسائل ${m} تصل مع أول يوم فيه`);
+    if (!window.MESSAGES[i + 1] || !arrived(1, i + 1)) return toast(`رسائل ${m} قريبًا`);
     M = i + 1; paintDays(); $("#month").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
   };
   return b;
@@ -105,7 +116,7 @@ function read(d, m = M) {
   if (reader.open) return;
   cur = d; curM = m; const s = get(m, d);
   $("#rDate").textContent = long(d, m); const e = entry(d, m); $("#rText").textContent = e.t; $("#rText").className = e.k; $("#rBy").textContent = e.by;
-  $("#stampDay").textContent = d; $("#stampMonth").textContent = `${MONTHS[m - 1]} ${YEAR}`; $("#stampUse").setAttribute("href", friday(d, m) ? "#boug" : "#jasmine");
+  $("#stampDay").textContent = d; $("#stampMonth").textContent = `${MONTHS[m - 1]} ${YEAR}`; $("#stampUse").setAttribute("href", "#" + bloom(d, m)); dress(reader, m);
   $("#note").value = s.n || ""; $("#saved").textContent = "يُحفظ على هذا الجهاز فقط"; paintMood();
   reader.showModal(); reader.scrollTop = 0; $("#close").focus({ preventScroll: true });
 }
@@ -122,15 +133,15 @@ async function card(d, m = M) {
   const e = entry(d, m), size = { aya: 74, verse: 60 }[e.k] || 78, font = `400 ${size}px ` + (e.k === "aya" ? '"Amiri"' : '"Aref Ruqaa"');
   await Promise.all([document.fonts.load(font, e.t), document.fonts.load('700 58px "Aref Ruqaa"', "عالم دريمي"), document.fonts.load('600 40px "Markazi Text"', "رسالة 2027")]).catch(() => {});
   const c = document.createElement("canvas"); c.width = 1080; c.height = 1920; const g = c.getContext("2d");
-  const [logo, jas, bou] = await Promise.all([image(window.LOGO), flower("jasmine"), flower("boug")]);
-  g.fillStyle = "#C7D6E4"; g.fillRect(0, 0, 1080, 1920);
+  const th = theme(m), other = th[friday(d, m) ? "day" : "fri"];
+  const [logo, f, h] = await Promise.all([image(window.LOGO), flower(bloom(d, m)), flower(other)]);
+  g.fillStyle = th.sky; g.fillRect(0, 0, 1080, 1920);
   // الظرف والورقة الطالعة منه
-  g.fillStyle = "#A391B7"; g.beginPath(); g.moveTo(90, 1130); g.lineTo(540, 700); g.lineTo(990, 1130); g.fill(); g.fillRect(90, 1130, 900, 560);
+  g.fillStyle = th.dark; g.beginPath(); g.moveTo(90, 1130); g.lineTo(540, 700); g.lineTo(990, 1130); g.fill(); g.fillRect(90, 1130, 900, 560);
   g.fillStyle = "#FFFCF5"; g.fillRect(150, 300, 780, 1150);
-  g.fillStyle = "#B8A6C9"; g.beginPath(); g.moveTo(90, 1130); g.lineTo(540, 1470); g.lineTo(990, 1130); g.lineTo(990, 1690); g.lineTo(90, 1690); g.fill();
-  g.fillStyle = "#CDBFDA"; g.beginPath(); g.moveTo(90, 1690); g.lineTo(540, 1360); g.lineTo(990, 1690); g.fill();
+  g.fillStyle = th.env; g.beginPath(); g.moveTo(90, 1130); g.lineTo(540, 1470); g.lineTo(990, 1130); g.lineTo(990, 1690); g.lineTo(90, 1690); g.fill();
+  g.fillStyle = th.light; g.beginPath(); g.moveTo(90, 1690); g.lineTo(540, 1360); g.lineTo(990, 1690); g.fill();
   g.drawImage(logo, 400, 1385, 280, 280);
-  const f = friday(d, m) ? bou : jas, h = friday(d, m) ? jas : bou;
   g.drawImage(f, 60, 210, 210, 210); g.drawImage(h, 215, 190, 130, 130); g.drawImage(f, 840, 1040, 170, 170);
   g.direction = "rtl"; g.textAlign = "center"; g.fillStyle = "#5E5A4C"; g.font = '600 46px "Markazi Text"'; g.fillText(`${long(d, m)} ${YEAR}`, 540, 490);
   g.fillStyle = "#38402F"; g.font = font;
