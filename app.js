@@ -1,0 +1,165 @@
+(() => {
+"use strict";
+const $ = s => document.querySelector(s), YEAR = 2027;
+const MONTHS = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
+const MCOL = ["#C7D6E4","#C7D6E4","#B8A6C9","#A7B89A","#D98A87","#D98A87","#D4B06A","#D4B06A","#E8D7C1","#A7B89A","#A7B89A","#B8A6C9"];
+const DAYS = ["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+const MOODS = { warm:["دفء","#D98A87"], hope:["أمل","#D4B06A"], grow:["نمو","#7A8B6A"], nature:["طبيعة","#A7B89A"], calm:["هدوء","#C7D6E4"], balance:["توازن","#B8A6C9"] };
+
+// نسخة المراجعة تفتح كل الأيام، وتشتغل على جهازك فقط
+const local = location.protocol === "file:" || ["localhost", "127.0.0.1"].includes(location.hostname);
+const review = local && !location.search.includes("live");
+$("#review").hidden = !review;
+$("#logo").src = window.LOGO;
+
+let store = {}; try { store = JSON.parse(localStorage.getItem("dreamy-2027")) || {}; } catch {}
+const key = (m, d) => m + "-" + d, get = (m, d) => store[key(m, d)] || {};
+const put = (m, d, o) => { store[key(m, d)] = { ...get(m, d), ...o }; try { localStorage.setItem("dreamy-2027", JSON.stringify(store)); } catch {} };
+
+/* ---------- التاريخ ---------- */
+const now = new Date(), inYear = now.getFullYear() === YEAR;
+const M = inYear && window.MESSAGES[now.getMonth() + 1] ? now.getMonth() + 1 : 1; // الشهر المعروض
+const pick = review && +new URLSearchParams(location.search).get("day"); // معاينة أي يوم: ?day=4
+const TODAY = pick ? pick : inYear && now.getMonth() + 1 === M ? now.getDate() : now < new Date(YEAR, 0, 1) ? 1 : new Date(YEAR, M, 0).getDate();
+const date = d => new Date(YEAR, M - 1, d);
+const long = d => `${DAYS[date(d).getDay()]} ${d} ${MONTHS[M - 1]}`;
+const entry = d => {
+  const e = window.MESSAGES[M].days[d - 1];
+  if (typeof e === "string") return { t: e, by: "", k: "" };
+  if (Array.isArray(e)) return { t: e[0], by: e[1], k: "verse" };
+  return { t: `﴿${e.aya}﴾`, by: e.sura, k: "aya" };
+};
+const arrived = d => review || new Date() >= date(d);
+const friday = d => date(d).getDay() === 5;
+let hijri = ""; try { hijri = new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura-nu-latn", { day: "numeric", month: "long", year: "numeric" }).format(date(TODAY)); } catch {}
+
+let toastT; const toast = t => { const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("on"), 2800); };
+
+/* ---------- ظرف اليوم ---------- */
+$("#today").textContent = long(TODAY); $("#hijri").textContent = hijri;
+const env = $("#envelope");
+function paintHero() {
+  const o = !!get(M, TODAY).o;
+  env.classList.toggle("open", o); env.classList.toggle("sealed", !o);
+  const e = entry(TODAY); $("#peek").textContent = o ? e.t : ""; $("#peek").className = e.k;
+  env.setAttribute("aria-label", o ? "قراءة رسالة اليوم مرة أخرى" : "فتح رسالة اليوم");
+  $("#hint").textContent = o ? "لمسة على الورقة تعيد فتح الرسالة" : "لمسة على الختم تفتحها";
+}
+env.onclick = () => {
+  if (get(M, TODAY).o) return read(TODAY);
+  put(M, TODAY, { o: 1 }); navigator.vibrate && navigator.vibrate(20);
+  paintHero(); paintDays();
+  setTimeout(() => read(TODAY), matchMedia("(prefers-reduced-motion:reduce)").matches ? 100 : 2300);
+};
+
+/* ---------- أظرف الشهر ---------- */
+function mini(d) {
+  const s = get(M, d), c = s.m ? MOODS[s.m][1] : "#B8A6C9";
+  if (!arrived(d)) return `<svg viewBox="0 0 60 56" aria-hidden="true"><path d="M3 17h54v36H3zM3 17l27 21 27-21" fill="#F1E6D5" stroke="#CDB99C" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+  if (s.o) return `<svg viewBox="0 0 60 56" aria-hidden="true"><path d="M3 18 30 0 57 18z" fill="${c}"/><path d="M3 18 30 0 57 18z" fill="#38402F" opacity=".22"/><path d="M8 7h44v34H8z" fill="#FFFCF5" stroke="#E8D7C1"/><use href="#${friday(d) ? "boug" : "jasmine"}" x="20" y="9" width="20" height="20"/><path d="M3 17 30 38 57 17V53H3Z" fill="${c}"/><path d="M3 53 30 33 57 53Z" fill="#fff" opacity=".3"/></svg>`;
+  return `<svg viewBox="0 0 60 56" aria-hidden="true"><path d="M3 17h54v36H3z" fill="#B8A6C9"/><path d="M3 53 30 33 57 53Z" fill="#CDBFDA"/><path d="M3 17h54L30 39z" fill="#A391B7"/><circle cx="30" cy="37" r="7.5" fill="#D4B06A" stroke="#A98545" stroke-width="1.5"/></svg>`;
+}
+function paintDays() {
+  const box = $("#days"), n = window.MESSAGES[M].days.length; box.innerHTML = "";
+  for (let d = 1; d <= n; d++) {
+    const b = document.createElement("button"), ok = arrived(d), s = get(M, d);
+    b.className = "day" + (ok ? "" : " future") + (d === TODAY ? " now" : "");
+    if (d === 1) b.style.gridColumnStart = date(1).getDay() + 1;
+    b.innerHTML = mini(d) + `<b>${d}</b>`;
+    b.setAttribute("aria-label", `${long(d)}، ${!ok ? "لم تصل بعد" : s.o ? "مفتوحة" : "رسالة مغلقة"}`);
+    b.onclick = () => {
+      if (!ok) return toast(`هذه الرسالة تصل ${long(d)}`);
+      if (!s.o) { put(M, d, { o: 1 }); paintDays(); if (d === TODAY) paintHero(); }
+      read(d);
+    };
+    box.append(b);
+  }
+  let o = 0; for (let d = 1; d <= n; d++) if (get(M, d).o) o++;
+  $("#count").textContent = `${o} من ${n} فُتحت`;
+}
+$("#monthName").textContent = `${MONTHS[M - 1]}: ${window.MESSAGES[M].theme}`;
+
+$("#months").append(...MONTHS.map((m, i) => {
+  const b = document.createElement("button"); b.textContent = m; b.style.setProperty("--m", MCOL[i]);
+  if (i + 1 === M) { b.className = "on"; b.setAttribute("aria-current", "true"); }
+  else if (!window.MESSAGES[i + 1]) { const s = document.createElement("small"); s.textContent = "قريبًا"; b.append(" ", s); }
+  b.onclick = () => i + 1 === M ? $("#month").scrollIntoView({ behavior: "smooth" }) : toast(window.MESSAGES[i + 1] ? `رسائل ${m} تصل مع أول يوم فيه` : `رسائل ${m} قريبًا`);
+  return b;
+}));
+
+/* ---------- قراءة الرسالة ---------- */
+let cur = TODAY; const reader = $("#reader");
+$("#moods").innerHTML = Object.entries(MOODS).map(([k, [n, c]]) => `<button type="button" data-m="${k}" style="--c:${c}"><i></i>${n}</button>`).join("");
+const paintMood = () => document.querySelectorAll("#moods button").forEach(b => b.setAttribute("aria-pressed", get(M, cur).m === b.dataset.m));
+function read(d) {
+  if (reader.open) return;
+  cur = d; const s = get(M, d);
+  $("#rDate").textContent = long(d); const e = entry(d); $("#rText").textContent = e.t; $("#rText").className = e.k; $("#rBy").textContent = e.by;
+  $("#stampDay").textContent = d; $("#stampUse").setAttribute("href", friday(d) ? "#boug" : "#jasmine");
+  $("#note").value = s.n || ""; $("#saved").textContent = "يُحفظ على هذا الجهاز فقط"; paintMood();
+  reader.showModal(); reader.scrollTop = 0; $("#close").focus({ preventScroll: true });
+}
+$("#close").onclick = () => reader.close();
+reader.onclick = e => { if (e.target === reader) reader.close(); };
+reader.onclose = () => paintDays();
+$("#note").oninput = e => { put(M, cur, { n: e.target.value }); $("#saved").textContent = "حُفظ على هذا الجهاز"; };
+$("#moods").onclick = e => { const b = e.target.closest("button"); if (!b) return; put(M, cur, { m: get(M, cur).m === b.dataset.m ? "" : b.dataset.m }); paintMood(); };
+
+/* ---------- بطاقة المشاركة ---------- */
+const image = src => new Promise((r, j) => { const i = new Image(); i.onload = () => r(i); i.onerror = j; i.src = src; });
+const flower = id => { const s = document.getElementById(id); return image("data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="-50 -50 100 100">${s.innerHTML}</svg>`)); };
+async function card(d) {
+  const e = entry(d), size = { aya: 74, verse: 60 }[e.k] || 78, font = `400 ${size}px ` + (e.k === "aya" ? '"Amiri"' : '"Aref Ruqaa"');
+  await Promise.all([document.fonts.load(font, e.t), document.fonts.load('700 58px "Aref Ruqaa"', "عالم دريمي"), document.fonts.load('600 40px "Markazi Text"', "رسالة 2027")]).catch(() => {});
+  const c = document.createElement("canvas"); c.width = 1080; c.height = 1920; const g = c.getContext("2d");
+  const [logo, jas, bou] = await Promise.all([image(window.LOGO), flower("jasmine"), flower("boug")]);
+  g.fillStyle = "#C7D6E4"; g.fillRect(0, 0, 1080, 1920);
+  // الظرف والورقة الطالعة منه
+  g.fillStyle = "#A391B7"; g.beginPath(); g.moveTo(90, 1130); g.lineTo(540, 700); g.lineTo(990, 1130); g.fill(); g.fillRect(90, 1130, 900, 560);
+  g.fillStyle = "#FFFCF5"; g.fillRect(150, 300, 780, 1150);
+  g.fillStyle = "#B8A6C9"; g.beginPath(); g.moveTo(90, 1130); g.lineTo(540, 1470); g.lineTo(990, 1130); g.lineTo(990, 1690); g.lineTo(90, 1690); g.fill();
+  g.fillStyle = "#CDBFDA"; g.beginPath(); g.moveTo(90, 1690); g.lineTo(540, 1360); g.lineTo(990, 1690); g.fill();
+  g.drawImage(logo, 400, 1385, 280, 280);
+  const f = friday(d) ? bou : jas, h = friday(d) ? jas : bou;
+  g.drawImage(f, 60, 210, 210, 210); g.drawImage(h, 215, 190, 130, 130); g.drawImage(f, 840, 1040, 170, 170);
+  g.direction = "rtl"; g.textAlign = "center"; g.fillStyle = "#5E5A4C"; g.font = '600 46px "Markazi Text"'; g.fillText(`${long(d)} ${YEAR}`, 540, 490);
+  g.fillStyle = "#38402F"; g.font = font;
+  const lines = [];
+  for (const part of e.t.split("\n")) {
+    let line = "";
+    for (const w of part.split(" ")) { const t = line ? line + " " + w : w; if (g.measureText(t).width > 690) { lines.push(line); line = w; } else line = t; }
+    lines.push(line);
+  }
+  const gap = size * 1.72, mid = 790;
+  lines.forEach((l, i) => g.fillText(l, 540, mid + (i - (lines.length - 1) / 2) * gap));
+  if (e.by) { g.fillStyle = "#5E5A4C"; g.font = '600 48px "Markazi Text"'; g.fillText(e.by, 540, mid + (lines.length - 1) / 2 * gap + 118); g.fillStyle = "#38402F"; }
+  g.font = '700 58px "Aref Ruqaa"'; g.fillText("عالم دريمي", 540, 1800);
+  return new Promise(r => c.toBlob(r, "image/png"));
+}
+window.dreamyCard = card;
+$("#share").onclick = async () => {
+  const b = $("#share"); if (b.disabled) return; b.disabled = true;
+  try {
+    const file = new File([await card(cur)], `dreamy-${YEAR}-${M}-${cur}.png`, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
+    else { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); $("#saved").textContent = ""; toast("نزلت البطاقة على جهازك"); }
+  } catch (e) { if (e.name !== "AbortError") toast("لم تكتمل المشاركة"); }
+  b.disabled = false;
+};
+
+// إذا بقيت الصفحة مفتوحة إلى يوم جديد، تتحدث وحدها عند الرجوع لها
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !reader.open && new Date().toDateString() !== now.toDateString()) location.reload(); });
+if (!local && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+/* ---------- دعاء البداية ---------- */
+$("#dua").textContent = window.WELCOME.dua; $("#wish").textContent = window.WELCOME.wish;
+const wel = $("#welcome"), rest = ["#top", "main", "footer"].map($);
+function welcome(on) {
+  wel.classList.toggle("gone", !on); document.body.classList.toggle("locked", on); rest.forEach(e => e.inert = on);
+  if (on) { wel.scrollTop = 0; } else { scrollTo(0, 0); env.focus({ preventScroll: true }); }
+}
+$("#enter").onclick = () => { store.w = 1; put(M, TODAY, {}); welcome(false); };
+$("#again").onclick = () => welcome(true);
+paintHero(); paintDays();
+if (review || !store.w) welcome(true); else { wel.style.transition = "none"; wel.classList.add("gone"); requestAnimationFrame(() => wel.style.transition = ""); }
+})();
